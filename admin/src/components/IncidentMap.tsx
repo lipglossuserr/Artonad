@@ -1,11 +1,12 @@
 import L from "leaflet";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   MapContainer,
   TileLayer,
   Marker,
   Popup,
   GeoJSON,
+  useMap,
 } from "react-leaflet";
 import type { FeatureCollection } from "geojson";
 import "leaflet/dist/leaflet.css";
@@ -32,6 +33,111 @@ type ZonesResponse = {
   zones: FeatureCollection;
   resorts: Resort[];
 };
+
+function fitMapToPoints(
+  map: L.Map,
+  points: { lat: number; lng: number }[],
+  zones?: FeatureCollection
+) {
+  const bounds = L.latLngBounds(
+    points.map((point) => L.latLng(point.lat, point.lng))
+  );
+  const zoneBounds = zones ? L.geoJSON(zones).getBounds() : null;
+
+  if (zoneBounds?.isValid()) {
+    bounds.extend(zoneBounds);
+  }
+
+  if (!bounds.isValid()) return;
+
+  if (points.length === 1 && !zoneBounds?.isValid()) {
+    const [point] = points;
+    map.flyTo([point.lat, point.lng], Math.max(map.getZoom(), 15), {
+      duration: 0.7,
+    });
+  } else {
+    map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
+  }
+}
+
+function FitMapMarkers({
+  incidents,
+  responders,
+  data,
+  initialDataLoaded,
+}: {
+  incidents: IncidentSummary[];
+  responders: Responder[];
+  data: ZonesResponse | null;
+  initialDataLoaded: boolean;
+}) {
+  const map = useMap();
+  const initialized = useRef(false);
+  const previousIncidentIds = useRef(new Set<number>());
+  const previousResponderIds = useRef(new Set<number>());
+
+  useEffect(() => {
+    if (!initialDataLoaded) return;
+
+    const located = incidents.filter(
+      (incident) =>
+        Number.isFinite(incident.location?.lat) &&
+        Number.isFinite(incident.location?.lng)
+    );
+    const locatedResponders = responders.filter(
+      (responder) =>
+        Number.isFinite(responder.location?.lat) &&
+        Number.isFinite(responder.location?.lng)
+    );
+    const incidentPoints = located.map((incident) => incident.location);
+    const responderPoints = locatedResponders.map(
+      (responder) => responder.location
+    );
+    const resortPoints = (data?.resorts ?? []).map(
+      (resort) => resort.location
+    );
+    const allPoints = [
+      ...incidentPoints,
+      ...responderPoints,
+      ...resortPoints,
+    ];
+
+    const unseenIncidents = located.filter(
+      (incident) => !previousIncidentIds.current.has(incident.id)
+    );
+    const unseenResponders = locatedResponders.filter(
+      (responder) => !previousResponderIds.current.has(responder.id)
+    );
+    previousIncidentIds.current = new Set(
+      located.map((incident) => incident.id)
+    );
+    previousResponderIds.current = new Set(
+      locatedResponders.map((responder) => responder.id)
+    );
+
+    if (!initialized.current) {
+      initialized.current = true;
+      fitMapToPoints(map, allPoints, data?.zones);
+      return;
+    }
+
+    if (unseenIncidents.length > 0) {
+      const latest = unseenIncidents.reduce((newest, incident) =>
+        incident.id > newest.id ? incident : newest
+      );
+      map.flyTo(
+        [latest.location.lat, latest.location.lng],
+        Math.max(map.getZoom(), 15),
+        { duration: 0.7 }
+      );
+    } else if (unseenResponders.length > 0) {
+      fitMapToPoints(map, allPoints, data?.zones);
+    }
+  }, [data, incidents, initialDataLoaded, map, responders]);
+
+  return null;
+}
+
 function createIncidentIcon(
   type: "FIRE" | "DROWNING",
   severity: "LOW" | "MEDIUM" | "HIGH"
@@ -70,10 +176,14 @@ function createIncidentIcon(
 function IncidentMap() {
   const [data, setData] = useState<ZonesResponse | null>(null);
   const [error, setError] = useState("");
+  const [incidentError, setIncidentError] = useState("");
   const [selectedIncident, setSelectedIncident] =
   useState<IncidentDetail | null>(null);
   const [incidents, setIncidents] = useState<IncidentSummary[]>([]);
+  const [incidentsLoaded, setIncidentsLoaded] = useState(false);
   const [responders, setResponders] = useState<Responder[]>([]);
+  const [respondersLoaded, setRespondersLoaded] = useState(false);
+  const [zonesLoaded, setZonesLoaded] = useState(false);
 
   useEffect(() => {
   async function loadZones() {
@@ -83,6 +193,8 @@ function IncidentMap() {
     } catch (error) {
       console.error("Error loading zones:", error);
       setError("Could not load zones and resorts.");
+    } finally {
+      setZonesLoaded(true);
     }
   }
 
@@ -94,8 +206,14 @@ function IncidentMap() {
     try {
       const data = await getIncidents();
       setIncidents(data);
+      setIncidentError("");
     } catch (error) {
       console.error("Error loading incidents:", error);
+      setIncidentError(
+        "Could not load incidents. Check the admin session and API connection."
+      );
+    } finally {
+      setIncidentsLoaded(true);
     }
   }
 
@@ -113,6 +231,8 @@ useEffect(() => {
       setResponders(result);
     } catch (error) {
       console.error("Error loading responders:", error);
+    } finally {
+      setRespondersLoaded(true);
     }
   }
 
@@ -133,12 +253,23 @@ useEffect(() => {
   return (
     <div>
       {error && <p style={{ color: "red" }}>{error}</p>}
+      {incidentError && (
+        <p role="alert" style={{ color: "red" }}>
+          {incidentError}
+        </p>
+      )}
 
       <MapContainer
-        center={[21.4272, 92.0058]}
-        zoom={13}
+        center={[21.420, 91.977]}
+        zoom={15}
         style={{ height: "450px", width: "100%" }}
       >
+        <FitMapMarkers
+          incidents={incidents}
+          responders={responders}
+          data={data}
+          initialDataLoaded={incidentsLoaded && respondersLoaded && zonesLoaded}
+        />
         <TileLayer
           attribution="&copy; OpenStreetMap contributors"
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

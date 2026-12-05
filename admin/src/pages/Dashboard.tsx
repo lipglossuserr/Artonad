@@ -2,7 +2,7 @@ import IncidentMap from "../components/IncidentMap";
 function Dashboard() {
   return (
     <div style={{ padding: "30px" }}>
-      <h1>CoastGuard 360</h1>
+      <h1>Artonad</h1>
       <h2>Emergency Operations Dashboard</h2>
 
       <p>Welcome, Admin!</p>

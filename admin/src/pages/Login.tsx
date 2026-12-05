@@ -43,7 +43,7 @@ async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
         width: "360px",
         boxShadow: "0 4px 15px rgba(0,0,0,0.1)"
       }}>
-        <h1>CoastGuard 360</h1>
+        <h1>Artonad</h1>
         <h2>Admin Login</h2>
 
         <label>Username</label>
