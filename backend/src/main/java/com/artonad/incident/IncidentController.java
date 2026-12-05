@@ -10,7 +10,7 @@ import java.net.URI;
 import java.util.List;
 
 @RestController
-@RequestMapping("/incidents")
+@RequestMapping("/api/v1/incidents")
 public class IncidentController {
 
     private final IncidentService service;
