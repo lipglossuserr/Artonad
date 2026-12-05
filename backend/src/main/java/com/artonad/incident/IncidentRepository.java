@@ -39,8 +39,9 @@ public class IncidentRepository {
     public long insert(IncidentType type, Severity severity, int peopleCount,
                        String note, double lat, double lng, Long reporterId) {
         return jdbc.sql("""
-                        INSERT INTO incidents (type, severity, people_count, note, lat, lng, reporter_id)
-                        VALUES (:type, :severity, :peopleCount, :note, :lat, :lng, :reporterId)
+                        INSERT INTO incidents (type, severity, people_count, note, lat, lng, reporter_id, rule_id)
+                        VALUES (:type, :severity, :peopleCount, :note, :lat, :lng, :reporterId,
+                                (SELECT rule_id FROM response_rule WHERE incident_type = :type AND is_active))
                         RETURNING id
                         """)
                 .param("type", type.name())

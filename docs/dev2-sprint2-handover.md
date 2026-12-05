@@ -189,3 +189,52 @@ SELECT assignment_id, status, ack_deadline_at, overdue_at FROM assignment WHERE 
 ```
 
 Pending: provider commit IDs, seed commands, deployed URL, owner approvals, clean/upgrade migration tests and collective mobile/web smoke tests. No claim of full CI or deployment verification.
+
+## Responder Integration Verification - December 5, 2026
+
+Integration branch: dev2/sprint2-integration
+Dev2 checkpoint: 83dd6ff
+Reviewed Dev1 commit: a912355
+
+### Completed
+
+- Integrated Dev1 responder profile implementation.
+- Preserved original Dev2 V5 migration.
+- Resolved V5 add/add merge conflict.
+- Updated GET /api/v1/responders to use ResponderProfileService.
+- Preserved legacy responder fields and added userId,
+  capabilityCodes, status and locationUpdatedAt.
+- Updated responder controller unit tests.
+- Added authenticated responder list HTTP integration test.
+- Verified effective availability with active assignments.
+- Verified migration upgrade through V7 in Testcontainers.
+- OpenAPI specification validation passed.
+
+### Combined Test Results
+
+| Test group | Passed |
+|---|---:|
+| Original Dev2 targeted regression suite | 121 |
+| Responder and capability unit tests | 9 |
+| Dev1 migration and responder API tests | 23 |
+| Dev2 responder HTTP integration test | 1 |
+| Total | 154 |
+
+Failures: 0
+Errors: 0
+Skipped: 0
+Build: SUCCESS
+Duration: 52.175 seconds
+
+### Remaining Collective Integration Dependencies
+
+- Dev1 final dispatch and cancellation implementation.
+- Confirmation of cancellation reason semantics.
+- Actual dispatch-to-notification event workflow.
+- Dev5 V8 and Dev6 V9 integration.
+- Mobile and web integration.
+- Full repository regression and deployment verification.
+
+The 154 tests represent the selected combined regression suite,
+not final acceptance of every Sprint 2 module.
+Regular development databases were not migrated by this verification.

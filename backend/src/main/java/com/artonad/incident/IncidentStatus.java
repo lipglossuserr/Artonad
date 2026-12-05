@@ -1,4 +1,4 @@
 package com.artonad.incident;
 
-/** Sprint 1 only creates REPORTED; the rest exist for later sprints (per contract). */
-public enum IncidentStatus { REPORTED, ASSIGNED, ACCEPTED, DECLINED, RESOLVED }
+/** DECLINED is kept so legacy rows stay readable; new declines send the incident back to REPORTED. */
+public enum IncidentStatus { REPORTED, ASSIGNED, ACCEPTED, EN_ROUTE, ON_SCENE, DECLINED, RESOLVED }
