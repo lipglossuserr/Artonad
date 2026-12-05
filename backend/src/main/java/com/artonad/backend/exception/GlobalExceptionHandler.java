@@ -11,6 +11,8 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -73,6 +75,19 @@ public class GlobalExceptionHandler {
         "message", "HTTP method is not supported for this endpoint"
         ));
     }
+    @ExceptionHandler({
+        MethodArgumentTypeMismatchException.class,
+        MissingServletRequestParameterException.class
+    })
+    public ResponseEntity<Map<String, String>> handleInvalidParameter(
+            Exception ex) {
+
+        return ResponseEntity.badRequest().body(Map.of(
+            "error", "INVALID_REQUEST",
+            "message", "Invalid or missing request parameter"
+        ));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleUnexpected(
             Exception ex) {

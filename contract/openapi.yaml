@@ -1,28 +1,33 @@
-
 openapi: 3.0.3
-
 info:
-  title: Artonad Sprint 1 API
-  version: 1.1.0
-  description: |
-    Shared REST API contract for Artonad Sprint 1.
-    Dev2 owns authentication, responders, and zones.
-    Dev1 owns incident endpoints.
+  title: Artonad API
+  version: 2.2.0
+  description: 'Sprint 1 compatibility and Sprint 2 v2.2-S2 agreed API target. Dev2 local tests passed;
+    provider routes and extended legacy DTOs require review and collective integration. x-roles describes
+    route-level authorization; ownership checks are enforced in the owning service. Optional FCM/device
+    endpoints are deferred; resource verification is stretch.
 
+    Provider response details, error status/body conventions and examples require owner confirmation;
+    examples are illustrative, not shared fixture IDs.'
 servers:
-  - url: http://localhost:8080/api/v1
-    description: Local backend
-
+- url: http://localhost:8080/api/v1
+  description: Local backend / web client
+- url: http://10.0.2.2:8080/api/v1
+  description: Android emulator to host backend
 tags:
-  - name: Auth
-  - name: Incidents
-  - name: Responders
-  - name: Zones
-
+- name: Auth
+- name: Notifications
+- name: Incidents
+- name: Responders
+- name: Zones
+- name: Assignments
+- name: Resources
+- name: Analytics
 paths:
   /auth/login:
     post:
-      tags: [Auth]
+      tags:
+      - Auth
       summary: Log in and receive a JWT
       security: []
       requestBody:
@@ -42,15 +47,89 @@ paths:
                 token: demo-jwt-token
                 role: TOURIST
                 userId: 1
+                name: Demo Tourist
         '401':
           $ref: '#/components/responses/Unauthorized'
-
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: []
+      x-owner: Dev2
+      x-implementation-status: locally verified Dev2 interface; collective integration pending
+  /auth/signup:
+    post:
+      tags:
+      - Auth
+      summary: Register a new citizen account
+      description: All public registrations receive the TOURIST role.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: User registered successfully
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: User registered successfully
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: []
+      x-owner: Dev2
+      x-implementation-status: locally verified Dev2 interface; collective integration pending
+  /admin/users:
+    post:
+      tags:
+      - Auth
+      summary: Create a professional user account
+      description: ADMIN only. Creates RESPONDER or COORDINATOR accounts.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCreateUserRequest'
+      responses:
+        '201':
+          description: Account created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCreateUserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles:
+      - ADMIN
+      x-owner: Dev2
+      x-implementation-status: locally verified Dev2 interface; collective integration pending
   /incidents:
     post:
-      tags: [Incidents]
+      tags:
+      - Incidents
       summary: Report a new emergency
+      description: Accessible to TOURIST accounts.
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -70,12 +149,19 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles:
+      - TOURIST
+      x-owner: Dev1
+      x-implementation-status: existing baseline / Sprint 2 contract target; collective integration pending
     get:
-      tags: [Incidents]
-      summary: List incidents for the admin dashboard
+      tags:
+      - Incidents
+      summary: List incidents for the staff dashboard
+      description: Accessible to ADMIN and COORDINATOR.
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: Incident list
@@ -89,20 +175,27 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: &id001
+      - ADMIN
+      - COORDINATOR
+      x-owner: Dev1
+      x-implementation-status: existing baseline / Sprint 2 contract target; collective integration pending
   /incidents/{id}:
     get:
-      tags: [Incidents]
+      tags:
+      - Incidents
       summary: Get an incident by ID
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-            format: int64
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
       responses:
         '200':
           description: Incident details
@@ -115,14 +208,31 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: Incident not found
-
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: &id002
+      - TOURIST
+      - ADMIN
+      - RESPONDER
+      - COORDINATOR
+      x-owner: Dev1
+      x-implementation-status: existing baseline / Sprint 2 contract target; collective integration pending
+      description: Staff may read incident details; TOURIST may read own reported incidents; RESPONDER
+        access limited to permitted assigned incidents. Ownership enforcement and final response require
+        Dev1 confirmation.
   /responders:
     get:
-      tags: [Responders]
-      summary: List responders for the admin dashboard
+      tags:
+      - Responders
+      summary: List responders for the staff dashboard
+      description: ADMIN and COORDINATOR. Preserves legacy fields and appends Sprint 2 profile fields.
+        available means on duty and not actively assigned. Dev2 controller switch to Dev1 ResponderProfileService.listAll()
+        pending integration.
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: Responder list
@@ -133,31 +243,83 @@ paths:
                 items:
                   $ref: '#/components/schemas/Responder'
               example:
-                - id: 1
-                  name: Demo Lifeguard
-                  role: LIFEGUARD
-                  available: true
-                  location:
-                    lat: 21.4272
-                    lng: 92.0058
-                - id: 2
-                  name: Demo Firefighter
-                  role: FIREFIGHTER
-                  available: true
-                  location:
-                    lat: 21.4300
-                    lng: 92.0100
+              - id: 1
+                name: Demo Lifeguard
+                role: LIFEGUARD
+                available: true
+                location:
+                  lat: 21.4272
+                  lng: 92.0058
+                userId: 21
+                capabilityCodes:
+                - water_rescue
+                status: AVAILABLE
+                locationUpdatedAt: null
+              - id: 2
+                name: Demo Firefighter
+                role: FIREFIGHTER
+                available: true
+                location:
+                  lat: 21.43
+                  lng: 92.01
+                userId: 22
+                capabilityCodes:
+                - firefighting
+                status: AVAILABLE
+                locationUpdatedAt: null
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: *id001
+      x-owner: Dev2 controller / Dev1 service
+      x-implementation-status: existing baseline / Sprint 2 contract target; collective integration pending
+    post:
+      tags:
+      - Responders
+      summary: Create responder profile
+      description: ADMIN only; link an existing RESPONDER account and matching primary capability.
+      security:
+      - bearerAuth: []
+      x-roles:
+      - ADMIN
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateResponderRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponderProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /zones:
     get:
-      tags: [Zones]
+      tags:
+      - Zones
       summary: Get risk zones and resorts
+      description: Accessible to ADMIN and COORDINATOR.
       security:
-        - bearerAuth: []
+      - bearerAuth: []
       responses:
         '200':
           description: GeoJSON zones and resort locations
@@ -170,50 +332,972 @@ paths:
                   type: FeatureCollection
                   features: []
                 resorts:
-                  - id: 1
-                    name: Demo Beach Resort
-                    location:
-                      lat: 21.4272
-                      lng: 92.0058
-                    fireEquipment: Fire extinguishers
+                - id: 1
+                  name: Demo Beach Resort
+                  location:
+                    lat: 21.4272
+                    lng: 92.0058
+                  fireEquipment: Fire extinguishers
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
-
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: *id001
+      x-owner: Dev2
+      x-implementation-status: existing baseline / Sprint 2 contract target; collective integration pending
+  /notifications/me:
+    get:
+      tags:
+      - Notifications
+      summary: List the authenticated user's notifications
+      description: Returns only owned notifications, newest first.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Notification list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+              example:
+              - id: 91
+                type: ASSIGNMENT_CREATED
+                incidentId: 101
+                assignmentId: 501
+                message: New assignment
+                read: false
+                createdAt: '2026-11-24T09:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: *id002
+      x-owner: Dev2
+      x-implementation-status: locally verified Dev2 interface; collective integration pending
+  /notifications/{id}/read:
+    patch:
+      tags:
+      - Notifications
+      summary: Mark an owned notification as read
+      description: Repeated requests preserve the original read timestamp.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - read
+              properties:
+                read:
+                  type: boolean
+                  enum:
+                  - true
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: *id002
+      x-owner: Dev2
+      x-implementation-status: locally verified Dev2 interface; collective integration pending
+  /incidents/{id}/timeline:
+    get:
+      tags:
+      - Incidents
+      summary: Get chronological incident activity
+      description: Accessible to ADMIN and COORDINATOR.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Chronological audit events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditEvent'
+              example:
+              - id: 31
+                incidentId: 101
+                actorUserId: 2
+                action: ASSIGNMENT_CREATED
+                fromStatus: REPORTED
+                toStatus: ASSIGNED
+                createdAt: '2026-11-24T09:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: *id001
+      x-owner: Dev2
+      x-implementation-status: locally verified Dev2 interface; collective integration pending
+  /responders/me:
+    get:
+      tags:
+      - Responders
+      summary: Read own responder profile
+      description: RESPONDER only; 404 if profile absent.
+      security:
+      - bearerAuth: []
+      x-roles:
+      - RESPONDER
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponderProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /responders/{id}:
+    get:
+      tags:
+      - Responders
+      summary: Read responder profile
+      description: Staff or owning responder.
+      security:
+      - bearerAuth: []
+      x-roles: &id005
+      - ADMIN
+      - COORDINATOR
+      - RESPONDER
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - &id003
+        name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponderProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /responders/me/availability:
+    patch:
+      tags:
+      - Responders
+      summary: Update own availability
+      description: RESPONDER only. Busy responders cannot go off duty.
+      security:
+      - bearerAuth: []
+      x-roles:
+      - RESPONDER
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResponderAvailabilityRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponderProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /responders/me/location:
+    patch:
+      tags:
+      - Responders
+      summary: Update own location
+      description: RESPONDER only; coordinates are WGS84.
+      security:
+      - bearerAuth: []
+      x-roles:
+      - RESPONDER
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Location'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponderProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /incidents/{id}/recommendations:
+    get:
+      tags:
+      - Assignments
+      summary: Recommend eligible responders
+      description: Staff only. Top three eligible linked responders ordered by exact distance and ID;
+        [] if none.
+      security:
+      - bearerAuth: []
+      x-roles: *id001
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Recommendation'
+              example:
+              - &id009
+                id: 7
+                name: Rahim
+                role: LIFEGUARD
+                distanceM: 310
+                capabilityCodes:
+                - water_rescue
+                reason: Available; water rescue trained; nearest eligible responder
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /incidents/{id}/assignments:
+    post:
+      tags:
+      - Assignments
+      summary: Create assignment
+      description: Staff only; eligibility and active assignment constraints rechecked transactionally.
+      security:
+      - bearerAuth: []
+      x-roles: *id001
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssignmentRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+      - Assignments
+      summary: List incident assignments
+      description: Staff only; history newest first.
+      security:
+      - bearerAuth: []
+      x-roles: *id001
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Assignment'
+              example:
+              - &id004
+                id: 501
+                incidentId: 101
+                responderId: 7
+                status: PENDING
+                assignedAt: '2026-11-24T09:00:00Z'
+                ackDeadlineAt: '2026-11-24T09:05:00Z'
+                acknowledgedAt: null
+                completedAt: null
+                overdue: false
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/me:
+    get:
+      tags:
+      - Assignments
+      summary: List own assignments
+      description: RESPONDER only; [] when none.
+      security:
+      - bearerAuth: []
+      x-roles:
+      - RESPONDER
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Assignment'
+              example:
+              - *id004
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}:
+    get:
+      tags:
+      - Assignments
+      summary: Read assignment
+      description: Staff or owning responder.
+      security:
+      - bearerAuth: []
+      x-roles: *id005
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/decision:
+    post:
+      tags:
+      - Assignments
+      summary: Accept or decline assignment
+      description: Assigned responder only; late acceptance allowed until cancelled/reassigned.
+      security:
+      - bearerAuth: []
+      x-roles:
+      - RESPONDER
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentDecisionRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/status:
+    patch:
+      tags:
+      - Assignments
+      summary: Update assignment progress
+      description: Assigned responder only; valid state transitions enforced.
+      security:
+      - bearerAuth: []
+      x-roles:
+      - RESPONDER
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentProgressRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/cancel:
+    post:
+      tags:
+      - Assignments
+      summary: Cancel assignment
+      description: Staff only. Nonblank reason and UI confirmation required after acceptance.
+      security:
+      - bearerAuth: []
+      x-roles: *id001
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelAssignmentRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assignments/{id}/reassign:
+    post:
+      tags:
+      - Assignments
+      summary: Reassign active assignment
+      description: Staff only. Atomic cancel plus new assignment; reason and confirmation required after
+        acceptance.
+      security:
+      - bearerAuth: []
+      x-roles: *id001
+      x-owner: Dev1
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReassignAssignmentRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /resources:
+    post:
+      tags:
+      - Resources
+      summary: Register resource
+      description: Signed-in user; owner from JWT. Initially PENDING.
+      security:
+      - bearerAuth: []
+      x-roles: *id002
+      x-owner: Dev5
+      x-implementation-status: contract target; collective integration pending
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateResourceRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+      - Resources
+      summary: List resources
+      description: Staff only. Optional type and verification status filters.
+      security:
+      - bearerAuth: []
+      x-roles: *id001
+      x-owner: Dev5
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - name: type
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - LIFE_JACKET
+          - RESCUE_BOAT
+          - FIRE_EXTINGUISHER
+          - FIRST_AID_KIT
+          - OTHER
+        description: Filter by resource type
+      - name: verificationStatus
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - PENDING
+          - VERIFIED
+          - REJECTED
+        description: Filter by latest verification status
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Resource'
+              example:
+              - &id006
+                id: 301
+                ownerUserId: 12
+                name: Life jackets
+                type: LIFE_JACKET
+                totalQuantity: 10
+                availableQuantity: 8
+                verificationStatus: PENDING
+                location: &id012
+                  lat: 21.43
+                  lng: 92.01
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /resources/me:
+    get:
+      tags:
+      - Resources
+      summary: List own resources
+      description: Signed-in user; only owned resources.
+      security:
+      - bearerAuth: []
+      x-roles: *id002
+      x-owner: Dev5
+      x-implementation-status: contract target; collective integration pending
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Resource'
+              example:
+              - *id006
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /resources/{id}/availability:
+    patch:
+      tags:
+      - Resources
+      summary: Update resource availability
+      description: Owner only. Quantity must be between zero and total capacity; resource-row lock.
+      security:
+      - bearerAuth: []
+      x-roles: *id002
+      x-owner: Dev5
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceAvailabilityRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /resources/{id}/verification:
+    patch:
+      tags:
+      - Resources
+      summary: Verify or reject resource
+      description: ADMIN only. Stretch in S2, required later; provider may not implement this sprint.
+      security:
+      - bearerAuth: []
+      x-roles:
+      - ADMIN
+      x-owner: Dev5
+      x-implementation-status: stretch; provider confirmation pending
+      parameters:
+      - *id003
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceVerificationRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /analytics/summary:
+    get:
+      tags:
+      - Analytics
+      summary: Read incident summary
+      description: Staff only. UTC [from,to); incidents by created_at. One incident equals one report
+        in S2. Average acknowledged assignments in assigned_at range; null if none.
+      security:
+      - bearerAuth: []
+      x-roles: *id001
+      x-owner: Dev6
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - &id007
+        name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+        description: Inclusive UTC range start. Default last seven days.
+      - &id008
+        name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+        description: Exclusive UTC range end.
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /analytics/responder-workload:
+    get:
+      tags:
+      - Analytics
+      summary: Read responder workload
+      description: Staff only. UTC [from,to); assignedAt filters historical counts; activeCount is current.
+      security:
+      - bearerAuth: []
+      x-roles: *id001
+      x-owner: Dev6
+      x-implementation-status: contract target; collective integration pending
+      parameters:
+      - *id007
+      - *id008
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResponderWorkload'
+              example:
+              - &id013
+                responderId: 7
+                name: Rahim
+                assignedCount: 4
+                completedCount: 3
+                activeCount: 1
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-
   responses:
     BadRequest:
-      description: Invalid request
+      description: Invalid request; example is illustrative.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ApiError'
-
+          example:
+            error: VALIDATION_FAILED
+            message: Invalid request data
     Unauthorized:
-      description: Missing or invalid authentication
+      description: Missing or invalid authentication; example is illustrative.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ApiError'
-
+          example:
+            error: UNAUTHORIZED
+            message: Authentication is required
     Forbidden:
-      description: Insufficient permissions
+      description: Insufficient permissions; example is illustrative.
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/ApiError'
-
+          example:
+            error: FORBIDDEN
+            message: Access denied
+    NotFound:
+      description: Resource missing or not visible to caller; example is illustrative.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            error: NOT_FOUND
+            message: Requested resource not found
+    Conflict:
+      description: Request conflicts with current state; example is illustrative.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            error: CONFLICT
+            message: Request conflicts with current state
+    InternalError:
+      description: Unexpected server error; example is illustrative.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+          example:
+            error: INTERNAL_SERVER_ERROR
+            message: An unexpected server error occurred
   schemas:
     LoginRequest:
       type: object
-      required: [username, password]
+      required:
+      - username
+      - password
       properties:
         username:
           type: string
@@ -222,24 +1306,113 @@ components:
           type: string
           format: password
           example: tourist123
-
     LoginResponse:
       type: object
-      required: [token, role, userId]
+      required:
+      - token
+      - role
+      - userId
+      - name
       properties:
         token:
           type: string
           description: JWT access token
         role:
           type: string
-          enum: [TOURIST, ADMIN]
+          enum:
+          - TOURIST
+          - ADMIN
+          - RESPONDER
+          - COORDINATOR
         userId:
           type: integer
           format: int64
-
+        name:
+          type: string
+    SignupRequest:
+      type: object
+      required:
+      - name
+      - email
+      - username
+      - password
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        phone:
+          type: string
+          nullable: true
+          maxLength: 30
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        username:
+          type: string
+          maxLength: 100
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: Must not exceed 72 UTF-8 bytes.
+    AdminCreateUserRequest:
+      type: object
+      required:
+      - name
+      - email
+      - username
+      - password
+      - role
+      properties:
+        name:
+          type: string
+          maxLength: 100
+        phone:
+          type: string
+          maxLength: 30
+          nullable: true
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        username:
+          type: string
+          maxLength: 100
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          description: Must not exceed 72 UTF-8 bytes.
+        role:
+          type: string
+          enum:
+          - RESPONDER
+          - COORDINATOR
+    AdminCreateUserResponse:
+      type: object
+      required:
+      - userId
+      - name
+      - role
+      properties:
+        userId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - RESPONDER
+          - COORDINATOR
     Location:
       type: object
-      required: [lat, lng]
+      required:
+      - lat
+      - lng
       properties:
         lat:
           type: number
@@ -251,14 +1424,18 @@ components:
           format: double
           minimum: -180
           maximum: 180
-
     CreateIncidentRequest:
       type: object
-      required: [type, peopleCount, location]
+      required:
+      - type
+      - peopleCount
+      - location
       properties:
         type:
           type: string
-          enum: [FIRE, DROWNING]
+          enum:
+          - FIRE
+          - DROWNING
         peopleCount:
           type: integer
           minimum: 1
@@ -267,28 +1444,32 @@ components:
           maxLength: 500
         location:
           $ref: '#/components/schemas/Location'
-
     Incident:
       type: object
       required:
-        - id
-        - type
-        - severity
-        - peopleCount
-        - location
-        - status
-        - recommendedResponders
-        - createdAt
+      - id
+      - type
+      - severity
+      - peopleCount
+      - location
+      - status
+      - recommendedResponders
+      - createdAt
       properties:
         id:
           type: integer
           format: int64
         type:
           type: string
-          enum: [FIRE, DROWNING]
+          enum:
+          - FIRE
+          - DROWNING
         severity:
           type: string
-          enum: [LOW, MEDIUM, HIGH]
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
         peopleCount:
           type: integer
         note:
@@ -299,11 +1480,15 @@ components:
         status:
           type: string
           enum:
-            - REPORTED
-            - ASSIGNED
-            - ACCEPTED
-            - DECLINED
-            - RESOLVED
+          - REPORTED
+          - ASSIGNED
+          - ACCEPTED
+          - DECLINED
+          - EN_ROUTE
+          - ON_SCENE
+          - RESOLVED
+          description: DECLINED is retained for legacy reads; new decline/cancel returns to REPORTED when
+            no active assignment remains.
         zone:
           type: object
           nullable: true
@@ -327,24 +1512,27 @@ components:
         recommendedResponders:
           type: array
           items:
-            type: object
-            properties:
-              id:
-                type: integer
-                format: int64
-              name:
-                type: string
-              role:
-                type: string
-              distanceM:
-                type: integer
+            $ref: '#/components/schemas/Recommendation'
         createdAt:
           type: string
           format: date-time
-
+        resolvedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Sprint 2 target; final serialization pending Dev1 confirmation.
     Responder:
       type: object
-      required: [id, name, role, available, location]
+      required:
+      - id
+      - name
+      - role
+      - available
+      - location
+      - userId
+      - capabilityCodes
+      - status
+      - locationUpdatedAt
       properties:
         id:
           type: integer
@@ -353,12 +1541,33 @@ components:
           type: string
         role:
           type: string
-          enum: [LIFEGUARD, FIREFIGHTER]
+          enum:
+          - LIFEGUARD
+          - FIREFIGHTER
         available:
           type: boolean
+          description: On-duty preference is true AND there is no active assignment. Integration requires
+            Dev1 profile service.
         location:
           $ref: '#/components/schemas/Location'
-
+        userId:
+          type: integer
+          format: int64
+          nullable: true
+        capabilityCodes:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum:
+          - AVAILABLE
+          - BUSY
+          - OFF_DUTY
+        locationUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
     Resort:
       type: object
       properties:
@@ -372,10 +1581,11 @@ components:
         fireEquipment:
           type: string
           nullable: true
-
     ZonesResponse:
       type: object
-      required: [zones, resorts]
+      required:
+      - zones
+      - resorts
       properties:
         zones:
           type: object
@@ -383,7 +1593,8 @@ components:
           properties:
             type:
               type: string
-              enum: [FeatureCollection]
+              enum:
+              - FeatureCollection
             features:
               type: array
               items:
@@ -393,16 +1604,514 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Resort'
-
+    Notification:
+      type: object
+      required:
+      - id
+      - type
+      - incidentId
+      - assignmentId
+      - message
+      - read
+      - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum:
+          - ASSIGNMENT_CREATED
+          - ASSIGNMENT_ACCEPTED
+          - ASSIGNMENT_DECLINED
+          - ASSIGNMENT_CANCELLED
+          - ASSIGNMENT_PROGRESS_UPDATED
+          - INCIDENT_RESOLVED
+          - ACK_OVERDUE
+        incidentId:
+          type: integer
+          format: int64
+        assignmentId:
+          type: integer
+          format: int64
+          nullable: true
+        message:
+          type: string
+        read:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    AuditEvent:
+      type: object
+      required:
+      - id
+      - incidentId
+      - actorUserId
+      - action
+      - fromStatus
+      - toStatus
+      - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        incidentId:
+          type: integer
+          format: int64
+        actorUserId:
+          type: integer
+          format: int64
+          nullable: true
+        action:
+          type: string
+        fromStatus:
+          type: string
+          nullable: true
+        toStatus:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
     ApiError:
       type: object
-      required: [error, message]
+      required:
+      - error
+      - message
       properties:
         error:
           type: string
           example: VALIDATION_FAILED
         message:
           type: string
-
+    Recommendation:
+      type: object
+      required:
+      - id
+      - name
+      - role
+      - distanceM
+      - capabilityCodes
+      - reason
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+          - LIFEGUARD
+          - FIREFIGHTER
+        distanceM:
+          type: integer
+          minimum: 0
+        capabilityCodes:
+          type: array
+          items:
+            type: string
+        reason:
+          type: string
+      example: *id009
+    ResponderProfile:
+      type: object
+      required:
+      - id
+      - userId
+      - name
+      - teamName
+      - capabilityCodes
+      - available
+      - status
+      - location
+      - locationUpdatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+          nullable: true
+        name:
+          type: string
+        teamName:
+          type: string
+          nullable: true
+        capabilityCodes:
+          type: array
+          items:
+            type: string
+        available:
+          type: boolean
+          description: On-duty preference AND no active assignment.
+        status:
+          type: string
+          enum:
+          - AVAILABLE
+          - BUSY
+          - OFF_DUTY
+        location:
+          $ref: '#/components/schemas/Location'
+        locationUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      example:
+        id: 7
+        userId: 21
+        name: Rahim
+        teamName: Team A
+        capabilityCodes: &id010
+        - water_rescue
+        available: true
+        status: AVAILABLE
+        location: &id011
+          lat: 21.429
+          lng: 92.004
+        locationUpdatedAt: '2026-11-24T09:00:00Z'
+    CreateResponderRequest:
+      type: object
+      required:
+      - userId
+      - teamName
+      - capabilityCodes
+      - location
+      properties:
+        userId:
+          type: integer
+          format: int64
+        teamName:
+          type: string
+        capabilityCodes:
+          type: array
+          items:
+            type: string
+        location:
+          $ref: '#/components/schemas/Location'
+      example:
+        userId: 21
+        teamName: Team A
+        capabilityCodes: *id010
+        location: *id011
+    ResponderAvailabilityRequest:
+      type: object
+      required:
+      - available
+      properties:
+        available:
+          type: boolean
+      example:
+        available: true
+    Assignment:
+      type: object
+      required:
+      - id
+      - incidentId
+      - responderId
+      - status
+      - assignedAt
+      - ackDeadlineAt
+      - acknowledgedAt
+      - completedAt
+      - overdue
+      properties:
+        id:
+          type: integer
+          format: int64
+        incidentId:
+          type: integer
+          format: int64
+        responderId:
+          type: integer
+          format: int64
+        status:
+          type: string
+          enum:
+          - PENDING
+          - ACCEPTED
+          - DECLINED
+          - CANCELLED
+          - EN_ROUTE
+          - ON_SCENE
+          - COMPLETED
+        assignedAt:
+          type: string
+          format: date-time
+        ackDeadlineAt:
+          type: string
+          format: date-time
+        acknowledgedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        overdue:
+          type: boolean
+      example: *id004
+    CreateAssignmentRequest:
+      type: object
+      required:
+      - responderId
+      properties:
+        responderId:
+          type: integer
+          format: int64
+      example:
+        responderId: 7
+    AssignmentDecisionRequest:
+      type: object
+      required:
+      - decision
+      properties:
+        decision:
+          type: string
+          enum:
+          - ACCEPT
+          - DECLINE
+      example:
+        decision: ACCEPT
+    AssignmentProgressRequest:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - EN_ROUTE
+          - ON_SCENE
+          - COMPLETED
+      example:
+        status: EN_ROUTE
+    CancelAssignmentRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+      description: Nonblank reason and explicit UI confirmation required after acceptance.
+      example:
+        reason: Backup required
+    ReassignAssignmentRequest:
+      type: object
+      required:
+      - responderId
+      properties:
+        responderId:
+          type: integer
+          format: int64
+        reason:
+          type: string
+      description: Nonblank reason and explicit UI confirmation required after acceptance.
+      example:
+        responderId: 8
+        reason: Backup required
+    Resource:
+      type: object
+      required:
+      - id
+      - ownerUserId
+      - name
+      - type
+      - totalQuantity
+      - availableQuantity
+      - verificationStatus
+      - location
+      properties:
+        id:
+          type: integer
+          format: int64
+        ownerUserId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - LIFE_JACKET
+          - RESCUE_BOAT
+          - FIRE_EXTINGUISHER
+          - FIRST_AID_KIT
+          - OTHER
+        totalQuantity:
+          type: integer
+          minimum: 0
+        availableQuantity:
+          type: integer
+          minimum: 0
+        verificationStatus:
+          type: string
+          enum:
+          - PENDING
+          - VERIFIED
+          - REJECTED
+        location:
+          $ref: '#/components/schemas/Location'
+      example: *id006
+    CreateResourceRequest:
+      type: object
+      required:
+      - name
+      - type
+      - totalQuantity
+      - location
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+          - LIFE_JACKET
+          - RESCUE_BOAT
+          - FIRE_EXTINGUISHER
+          - FIRST_AID_KIT
+          - OTHER
+        totalQuantity:
+          type: integer
+          minimum: 0
+        location:
+          $ref: '#/components/schemas/Location'
+      example:
+        name: Life jackets
+        type: LIFE_JACKET
+        totalQuantity: 10
+        location: *id012
+    ResourceAvailabilityRequest:
+      type: object
+      required:
+      - availableQuantity
+      properties:
+        availableQuantity:
+          type: integer
+          minimum: 0
+      example:
+        availableQuantity: 8
+    ResourceVerificationRequest:
+      type: object
+      required:
+      - status
+      - reason
+      properties:
+        status:
+          type: string
+          enum:
+          - VERIFIED
+          - REJECTED
+        reason:
+          type: string
+      example:
+        status: VERIFIED
+        reason: Checked inventory
+    AnalyticsSummary:
+      type: object
+      required:
+      - totalReports
+      - totalIncidents
+      - openIncidents
+      - resolvedIncidents
+      - avgAckMinutes
+      - byType
+      - bySeverity
+      properties:
+        totalReports:
+          type: integer
+          format: int64
+          minimum: 0
+        totalIncidents:
+          type: integer
+          format: int64
+          minimum: 0
+        openIncidents:
+          type: integer
+          format: int64
+          minimum: 0
+        resolvedIncidents:
+          type: integer
+          format: int64
+          minimum: 0
+        avgAckMinutes:
+          type: number
+          nullable: true
+          minimum: 0
+        byType:
+          type: array
+          items:
+            type: object
+            required:
+            - type
+            - count
+            properties:
+              type:
+                type: string
+                enum:
+                - FIRE
+                - DROWNING
+              count:
+                type: integer
+                format: int64
+                minimum: 0
+        bySeverity:
+          type: array
+          items:
+            type: object
+            required:
+            - severity
+            - count
+            properties:
+              severity:
+                type: string
+                enum:
+                - LOW
+                - MEDIUM
+                - HIGH
+              count:
+                type: integer
+                format: int64
+                minimum: 0
+      example:
+        totalReports: 10
+        totalIncidents: 10
+        openIncidents: 4
+        resolvedIncidents: 6
+        avgAckMinutes: 2.5
+        byType:
+        - type: FIRE
+          count: 4
+        bySeverity:
+        - severity: HIGH
+          count: 6
+    ResponderWorkload:
+      type: object
+      required:
+      - responderId
+      - name
+      - assignedCount
+      - completedCount
+      - activeCount
+      properties:
+        responderId:
+          type: integer
+          format: int64
+        name:
+          type: string
+        assignedCount:
+          type: integer
+          format: int64
+          minimum: 0
+        completedCount:
+          type: integer
+          format: int64
+          minimum: 0
+        activeCount:
+          type: integer
+          format: int64
+          minimum: 0
+      example: *id013
 security:
-  - bearerAuth: []
+- bearerAuth: []

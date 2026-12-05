@@ -42,7 +42,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Long userId = Long.valueOf(claims.getSubject());
                 String role = claims.get("role", String.class);
 
-                if (role != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+                if (role != null
+                        && userId > 0
+                        && claims.getExpiration() != null
+                        && List.of("TOURIST", "ADMIN",
+                                   "RESPONDER", "COORDINATOR")
+                               .contains(role)
+                        && SecurityContextHolder.getContext()
+                               .getAuthentication() == null) {
                     var authority = new SimpleGrantedAuthority("ROLE_" + role);
 
                     var authentication = new UsernamePasswordAuthenticationToken(

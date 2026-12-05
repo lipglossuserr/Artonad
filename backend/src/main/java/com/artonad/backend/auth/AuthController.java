@@ -3,6 +3,8 @@ package com.artonad.backend.auth;
 
 import com.artonad.backend.security.JwtService;
 import jakarta.validation.Valid;
+import java.nio.charset.StandardCharsets;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -57,6 +59,15 @@ public class AuthController {
     public ResponseEntity<String> signup(
             @Valid @RequestBody SignupRequest request) {
 
+        if (request.password()
+                .getBytes(StandardCharsets.UTF_8).length > 72) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Password must not exceed 72 bytes"
+            );
+        }
+
         if (userRepository.existsByUsername(request.username())) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -83,7 +94,14 @@ public class AuthController {
                 "TOURIST"
         );
 
-        userRepository.save(user);
+        try {
+            userRepository.save(user);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Account conflicts with existing data"
+            );
+        }
 
         return ResponseEntity
                 .status(HttpStatus.CREATED)
