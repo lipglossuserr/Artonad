@@ -173,7 +173,7 @@ Resource verification is stretch; device endpoints/FCM are deferred. Resource av
 - Physical phone: reachable host LAN IP and port 8080, or verified deployed HTTPS URL. Firewall/network access must be checked.
 - Login returns `{token,role,userId,name}`. JWT `sub` is the numeric account ID as a string; `role` is uppercase; expiry 24 hours. BCrypt passwords; never share secrets or password hashes.
 - Signup always creates TOURIST and returns 201 text/plain. ADMIN creates RESPONDER/COORDINATOR with POST /admin/users. Password 8–72 characters and at most 72 UTF-8 bytes.
-- Environment variable names: `JWT_SECRET` (verify existing configuration), `ARTONAD_AUTOMATION_ENABLED`. Keep existing database configuration; do not change deployed settings without review.
+- Environment variable names: `ARTONAD_JWT_SECRET`, `ARTONAD_AUTOMATION_ENABLED`. Keep existing database configuration; do not change deployed settings without review.
 - Shared demonstration fixture IDs and account links are pending Dev1, Dev5 and Dev6 handovers. IDs in OpenAPI are illustrative. Dev2 isolated fixture is `backend/src/test/resources/fixtures/dev2_domain_fixture.sql`, not a production seed.
 
 ## Integration and automation notes
@@ -238,3 +238,96 @@ Duration: 52.175 seconds
 The 154 tests represent the selected combined regression suite,
 not final acceptance of every Sprint 2 module.
 Regular development databases were not migrated by this verification.
+
+## Sprint 2 Demo Preparation
+
+### Environment
+
+Required configuration:
+
+- DB_URL
+- DB_USER
+- DB_PASSWORD
+- ARTONAD_JWT_SECRET
+- ARTONAD_AUTOMATION_ENABLED
+
+Docker Compose forwards ARTONAD_AUTOMATION_ENABLED
+to the backend. Default is false.
+
+Enable automation only after the domain implementation
+and migrations have been verified.
+
+The existing PostgreSQL 18 external volume is
+artonad_pg18_data. Preserve existing volumes.
+Use a separate disposable database for destructive
+fixture preparation and acceptance testing.
+
+Local JVM startup must explicitly select the intended
+database. PostgreSQL 18 uses host port 5434.
+Docker backend uses db:5432 internally.
+
+### Demo identities
+
+- ADMIN: admin1, provided by V4.
+- TOURIST: tourist1, provided by V3.
+- COORDINATOR: coordinator1, provided by S2 fixtures.
+- RESPONDER: responderN, where N is the responder ID.
+
+Use local demonstration credentials only.
+Confirm actual IDs and successful login during integration.
+Create a second tourist for ownership-negative tests.
+
+### Fixture preparation order
+
+1. Verify migrations V1-V9 after collective integration.
+2. Prepare zone/resort and responder data in a disposable database.
+3. Execute backend/dev-data/s2_fixtures.sql after responder data.
+4. Confirm responder account links and capabilities.
+5. Apply approved Dev5 resource fixtures.
+6. Apply approved Dev6 reporting fixtures.
+7. Record actual account, responder, incident and resource IDs.
+8. Verify logins and enable automation.
+
+Do not execute destructive responder reseeding against
+a shared or existing operational database.
+TRUNCATE CASCADE can remove dependent assignment records.
+
+Dev2 test fixtures are isolated test data, not production seeds.
+Demo identities and final fixture results require owner confirmation.
+
+### Response rule defaults
+
+FIRE and DROWNING:
+- Search radius: 5 km.
+- Acknowledgement timeout: 5 minutes.
+- Escalation level: 1.
+
+### Client connectivity
+
+Web: http://localhost:8080/api/v1
+Android emulator: http://10.0.2.2:8080/api/v1
+Physical phone: reachable host LAN address or deployed HTTPS URL.
+
+Current CORS permits localhost:5173 and 127.0.0.1:5173.
+Add other explicitly approved origins only when required.
+
+## Platform Readiness Audit - December 6, 2026
+
+Completed:
+
+- Docker automation environment forwarding.
+- Compose configuration validation with automation on and off.
+- CI push trigger for dev2/sprint2-integration.
+- Local environment, backup and log file exclusion.
+- Correct JWT environment variable documentation.
+- Existing Maven wrapper executable permission confirmed.
+- Existing PostgreSQL 18 external volume confirmed.
+- OpenAPI endpoint and example inventory reviewed.
+- Existing local frontend CORS configuration reviewed.
+
+Compose validation used temporary placeholder credentials.
+No normal database migrations, seed executions or Docker
+restarts were performed during this audit.
+
+Full CI, actual startup, scheduler execution and deployment
+verification remain pending.

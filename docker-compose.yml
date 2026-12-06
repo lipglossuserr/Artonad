@@ -28,6 +28,7 @@ services:
       DB_USER: artonad
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       ARTONAD_JWT_SECRET: ${ARTONAD_JWT_SECRET:?Set ARTONAD_JWT_SECRET}
+      ARTONAD_AUTOMATION_ENABLED: ${ARTONAD_AUTOMATION_ENABLED:-false}
     depends_on:
       db:
         condition: service_healthy

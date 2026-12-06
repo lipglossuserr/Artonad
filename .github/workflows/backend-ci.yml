@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - dev2/auth-platform
+      - dev2/sprint2-integration
     paths:
       - 'backend/**'
       - '.github/workflows/backend-ci.yml'

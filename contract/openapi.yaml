@@ -230,7 +230,7 @@ paths:
       summary: List responders for the staff dashboard
       description: ADMIN and COORDINATOR. Preserves legacy fields and appends Sprint 2 profile fields.
         available means on duty and not actively assigned. Dev2 controller switch to Dev1 ResponderProfileService.listAll()
-        pending integration.
+        completed and locally tested; collective integration pending.
       security:
       - bearerAuth: []
       responses:
@@ -1546,7 +1546,7 @@ components:
           - FIREFIGHTER
         available:
           type: boolean
-          description: On-duty preference is true AND there is no active assignment. Integration requires
+          description: On-duty preference is true AND there is no active assignment. Implemented using
             Dev1 profile service.
         location:
           $ref: '#/components/schemas/Location'
@@ -1941,7 +1941,7 @@ components:
           - OTHER
         totalQuantity:
           type: integer
-          minimum: 0
+          minimum: 1
         availableQuantity:
           type: integer
           minimum: 0
@@ -1974,7 +1974,7 @@ components:
           - OTHER
         totalQuantity:
           type: integer
-          minimum: 0
+          minimum: 1
         location:
           $ref: '#/components/schemas/Location'
       example:
@@ -2083,9 +2083,15 @@ components:
         byType:
         - type: FIRE
           count: 4
+        - type: DROWNING
+          count: 6
         bySeverity:
         - severity: HIGH
           count: 6
+        - severity: MEDIUM
+          count: 3
+        - severity: LOW
+          count: 1
     ResponderWorkload:
       type: object
       required:

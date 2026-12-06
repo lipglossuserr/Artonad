@@ -3,3 +3,10 @@
 /node_modules/
 
 *.dump
+.env
+.env.*
+!.env.example
+backend/pom.xml.backup
+backend/restore-app-list.txt
+backend/restore-list.txt
+backend/startup-*.log
