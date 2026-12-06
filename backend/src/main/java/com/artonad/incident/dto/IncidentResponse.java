@@ -25,7 +25,8 @@ public record IncidentResponse(
 
     public record ResortRef(long id, String name, int distanceM) {}
 
-    public record ResponderRef(long id, String name, String role, int distanceM) {}
+    public record ResponderRef(long id, String name, String role, int distanceM,
+                               List<String> capabilityCodes, String reason) {}
 
     /** Records are immutable, so "changing" a field means making a copy. Used in Phase 5. */
     public IncidentResponse withRecommendedResponders(List<ResponderRef> responders) {
