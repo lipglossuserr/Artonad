@@ -6,6 +6,7 @@ import com.artonad.incident.dto.IncidentResponse;
 import com.artonad.incident.dto.IncidentResponse.ResponderRef;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.artonad.common.CurrentUser;
 
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,13 @@ public class IncidentService {
             throw new IncidentAccessDeniedException();
         }
         return incident;
+    }
+    /** Staff-only: the same eligibility query that fills the incident detail. */
+    @Transactional(readOnly = true)
+    public List<ResponderRef> recommendationsFor(long incidentId, CurrentUser caller) {
+        caller.requireStaff();
+        repository.findById(incidentId).orElseThrow(() -> new IncidentNotFoundException(incidentId));
+        return spatial.recommendResponders(List.of(incidentId)).getOrDefault(incidentId, List.of());
     }
 
     @Transactional(readOnly = true)

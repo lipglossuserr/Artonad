@@ -10,7 +10,7 @@
 
 -- LOCAL DEVELOPMENT DATABASE ONLY.
 -- This clears existing responder records and resets IDs.
-TRUNCATE responders RESTART IDENTITY;
+TRUNCATE responders RESTART IDENTITY CASCADE;
 
 INSERT INTO responders
 (name, role, available, lat, lng)

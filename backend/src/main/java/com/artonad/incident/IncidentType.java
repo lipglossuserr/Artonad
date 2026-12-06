@@ -1,3 +1,5 @@
 package com.artonad.incident;
 
-public enum IncidentType { FIRE, DROWNING }
+public enum
+
+IncidentType { FIRE, DROWNING }

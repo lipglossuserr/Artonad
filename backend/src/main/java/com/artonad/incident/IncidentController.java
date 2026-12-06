@@ -1,7 +1,9 @@
 package com.artonad.incident;
 
+import com.artonad.common.CurrentUser;
 import com.artonad.incident.dto.CreateIncidentRequest;
 import com.artonad.incident.dto.IncidentResponse;
+import com.artonad.incident.dto.IncidentResponse.ResponderRef;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -11,8 +13,8 @@ import java.net.URI;
 import java.util.List;
 
 /**
- * Role rules (POST = TOURIST, GET list = ADMIN, GET one = both) live in Dev2's SecurityConfig.
- * The only rule enforced here is ownership: a tourist can read only incidents they reported.
+ * Role rules also live in Dev2's SecurityConfig; here the services re-check them, and
+ * ownership (a tourist reads only their own incident) is enforced in IncidentService.
  */
 @RestController
 @RequestMapping("/api/v1/incidents")
@@ -27,27 +29,24 @@ public class IncidentController {
     @PostMapping
     public ResponseEntity<IncidentResponse> create(@Valid @RequestBody CreateIncidentRequest request,
                                                    Authentication authentication) {
-        IncidentResponse created = service.create(request, userId(authentication));
+        IncidentResponse created = service.create(request, CurrentUser.from(authentication).userId());
         return ResponseEntity.created(URI.create("/api/v1/incidents/" + created.id())).body(created);
     }
 
     @GetMapping
-    public List<IncidentResponse> list() {
+    public List<IncidentResponse> list(Authentication authentication) {
+        CurrentUser.from(authentication).requireStaff();
         return service.listAll();
     }
 
     @GetMapping("/{id}")
     public IncidentResponse get(@PathVariable long id, Authentication authentication) {
-        return service.getForUser(id, userId(authentication), isAdmin(authentication));
+        CurrentUser user = CurrentUser.from(authentication);
+        return service.getForUser(id, user.userId(), user.isStaff());
     }
 
-    /** Dev2's JwtAuthenticationFilter stores the user id (a Long) as the principal. */
-    private static Long userId(Authentication authentication) {
-        return (Long) authentication.getPrincipal();
-    }
-
-    private static boolean isAdmin(Authentication authentication) {
-        return authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    @GetMapping("/{id}/recommendations")
+    public List<ResponderRef> recommendations(@PathVariable long id, Authentication authentication) {
+        return service.recommendationsFor(id, CurrentUser.from(authentication));
     }
 }
