@@ -1,5 +1,7 @@
 
 package com.artonad.backend.exception;
+
+import com.artonad.backend.resource.ResourceValidationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +18,17 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ResourceValidationException.class)
+    public ResponseEntity<Map<String, String>> handleResourceValidation(
+            ResourceValidationException ex) {
+
+        return ResponseEntity.badRequest().body(Map.of(
+            "error", "VALIDATION_FAILED",
+            "message", ex.getMessage()
+        ));
+    }
+
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidation(
