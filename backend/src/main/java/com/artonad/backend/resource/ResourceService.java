@@ -1,3 +1,4 @@
+
 package com.artonad.backend.resource;
 
 import org.springframework.http.HttpStatus;
@@ -6,12 +7,27 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class ResourceService {
 
     private final ResourceRepository resourceRepository;
     private final ResourceVerificationRepository verificationRepository;
+
+    private static final Set<String> RESOURCE_TYPES = Set.of(
+            "LIFE_JACKET",
+            "RESCUE_BOAT",
+            "FIRE_EXTINGUISHER",
+            "FIRST_AID_KIT",
+            "OTHER"
+    );
+
+    private static final Set<String> VERIFICATION_STATUSES = Set.of(
+            "PENDING",
+            "VERIFIED",
+            "REJECTED"
+    );
 
     public ResourceService(
             ResourceRepository resourceRepository,
@@ -30,10 +46,7 @@ public class ResourceService {
         resource.setName(request.getName());
         resource.setType(request.getType());
         resource.setCapacity(request.getTotalQuantity());
-
-        // Initially, all registered stock is available.
         resource.setAvailableQuantity(request.getTotalQuantity());
-
         resource.setStatus("AVAILABLE");
         resource.setLatitude(request.getLocation().getLat());
         resource.setLongitude(request.getLocation().getLng());
@@ -58,18 +71,24 @@ public class ResourceService {
     public List<ResourceResponse> getAllResources(
             String type, String verificationStatus) {
 
+        if (type != null && !RESOURCE_TYPES.contains(type)) {
+            throw new ResourceValidationException(
+                    "Invalid resource type filter");
+        }
+
+        if (verificationStatus != null
+                && !VERIFICATION_STATUSES.contains(verificationStatus)) {
+            throw new ResourceValidationException(
+                    "Invalid verification status filter");
+        }
+
         return resourceRepository.findAll()
                 .stream()
                 .filter(resource ->
                         type == null || type.equals(resource.getType()))
-                .filter(resource -> {
-                    if (verificationStatus == null) {
-                        return true;
-                    }
-
-                    return verificationStatus.equals(
-                            getVerificationStatus(resource.getResourceId()));
-                })
+                .filter(resource -> verificationStatus == null
+                        || verificationStatus.equals(
+                                getVerificationStatus(resource.getResourceId())))
                 .map(this::toResponse)
                 .toList();
     }
@@ -89,12 +108,14 @@ public class ResourceService {
                     "You can only update your own resources");
         }
 
-        if (availableQuantity == null
-                || availableQuantity < 0
-                || availableQuantity > resource.getCapacity()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Available quantity must be between 0 and total quantity");
+        if (availableQuantity == null || availableQuantity < 0) {
+            throw new ResourceValidationException(
+                    "Available quantity cannot be negative or null");
+        }
+
+        if (availableQuantity > resource.getCapacity()) {
+            throw new ResourceValidationException(
+                    "Available quantity cannot exceed total quantity");
         }
 
         resource.setAvailableQuantity(availableQuantity);
@@ -104,8 +125,30 @@ public class ResourceService {
         return toResponse(saved);
     }
 
-    // Find the latest verification status.
-    // No verification record means PENDING.
+    // Verify or reject a resource (ADMIN only through SecurityConfig)
+    @Transactional
+    public ResourceResponse verifyResource(
+            Long resourceId,
+            Long adminId,
+            ResourceVerificationRequest request) {
+
+        Resource resource = resourceRepository.findById(resourceId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Resource not found"));
+
+        ResourceVerification verification = new ResourceVerification();
+
+        verification.setResourceId(resourceId);
+        verification.setVerifiedBy(adminId);
+        verification.setVerificationStatus(request.getStatus());
+        verification.setRemarks(request.getReason());
+
+        verificationRepository.save(verification);
+
+        return toResponse(resource);
+    }
+
+    // Find the latest verification status. No record means PENDING.
     private String getVerificationStatus(Long resourceId) {
 
         return verificationRepository

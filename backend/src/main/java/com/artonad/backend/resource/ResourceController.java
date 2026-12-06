@@ -1,16 +1,15 @@
+
 package com.artonad.backend.resource;
 
 import jakarta.validation.Valid;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Set;
 import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/api/v1/resources")
@@ -67,7 +66,7 @@ public class ResourceController {
         return resourceService.getAllResources(type, verificationStatus);
     }
 
-    // Update availability (owner check happens in the service)
+    // Update availability
     @PatchMapping("/{id}/availability")
     public ResourceResponse updateAvailability(
             @PathVariable Long id,
@@ -80,6 +79,18 @@ public class ResourceController {
                 id,
                 userId,
                 request.getAvailableQuantity());
+    }
+
+    // Verify or reject a resource (ADMIN only)
+    @PatchMapping("/{id}/verification")
+    public ResourceResponse verifyResource(
+            @PathVariable Long id,
+            @Valid @RequestBody ResourceVerificationRequest request,
+            Authentication authentication) {
+
+        Long adminId = getUserId(authentication);
+
+        return resourceService.verifyResource(id, adminId, request);
     }
 
     // Extract the authenticated user's ID from the JWT principal

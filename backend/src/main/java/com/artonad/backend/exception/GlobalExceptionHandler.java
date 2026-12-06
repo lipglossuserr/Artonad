@@ -1,5 +1,7 @@
 
 package com.artonad.backend.exception;
+
+import com.artonad.backend.resource.ResourceValidationException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,16 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(ResourceValidationException.class)
+    public ResponseEntity<Map<String, String>> handleResourceValidation(
+            ResourceValidationException ex) {
+
+        return ResponseEntity.badRequest().body(Map.of(
+            "error", "VALIDATION_FAILED",
+            "message", ex.getMessage()
+        ));
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, String>> handleValidation(
@@ -64,15 +76,17 @@ public class GlobalExceptionHandler {
             "message", "The requested endpoint does not exist"
         ));
     }
+
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<Map<String, String>> handleMethodNotAllowed(
-        HttpRequestMethodNotSupportedException ex) {
+            HttpRequestMethodNotSupportedException ex) {
 
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).body(Map.of(
-        "error", "METHOD_NOT_ALLOWED",
-        "message", "HTTP method is not supported for this endpoint"
+            "error", "METHOD_NOT_ALLOWED",
+            "message", "HTTP method is not supported for this endpoint"
         ));
     }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> handleUnexpected(
             Exception ex) {
