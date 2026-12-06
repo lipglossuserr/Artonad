@@ -1,7 +1,9 @@
 
 package com.artonad.backend.analytics;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -44,7 +46,7 @@ public class AnalyticsService {
         // LinkedHashMap allows avgAckMinutes to be null
         Map<String, Object> summary = new LinkedHashMap<>();
 
-        // Sprint 2: one report corresponds to one incident
+        // One report corresponds to one incident
         summary.put("totalReports", totalIncidents);
         summary.put("totalIncidents", totalIncidents);
 
@@ -52,7 +54,7 @@ public class AnalyticsService {
         summary.put("resolvedIncidents", resolvedIncidents);
 
         // Average acknowledgment time in minutes
-        // This value is null if no assignments were acknowledged
+        // Null if no assignments were acknowledged
         summary.put(
                 "avgAckMinutes",
                 analyticsRepository.getAverageAckMinutes(
@@ -94,24 +96,25 @@ public class AnalyticsService {
         );
     }
 
-    // 3. Apply the default date range and validate the supplied range
+    // 3. Apply default date range and validate supplied range
     private DateRange normalizeDateRange(
             OffsetDateTime from,
             OffsetDateTime to) {
 
-        // Use the current UTC time if "to" was not provided
+        // Use current UTC time if "to" was not provided
         OffsetDateTime end = (to == null)
                 ? OffsetDateTime.now(ZoneOffset.UTC)
                 : to;
 
-        // Default to the seven days before the end date
+        // Default to seven days before the end date
         OffsetDateTime start = (from == null)
                 ? end.minusDays(7)
                 : from;
 
-        // The date range must be valid
+        // Invalid date ranges return HTTP 400
         if (!start.isBefore(end)) {
-            throw new IllegalArgumentException(
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
                     "'from' must be earlier than 'to'"
             );
         }
