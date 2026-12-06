@@ -69,10 +69,21 @@ abstract class AbstractPostgisTest {
                 .single();
     }
 
+    /** A fully eligible responder: linked RESPONDER account plus the capability that matches the role. */
     long insertResponder(String name, String role, boolean available, double lat) {
-        return jdbc.sql("""
-                        INSERT INTO responders (name, role, available, lat, lng)
-                        VALUES (:name, :role, :available, :lat, :lng)
+        long userId = jdbc.sql("""
+                        INSERT INTO app_user (name, username, password_hash, role)
+                        VALUES (:name, :username, 'not-a-real-hash', 'RESPONDER')
+                        ON CONFLICT (username) DO UPDATE SET role = 'RESPONDER'
+                        RETURNING user_id
+                        """)
+                .param("name", name)
+                .param("username", "test-" + name)
+                .query(Long.class)
+                .single();
+        long id = jdbc.sql("""
+                        INSERT INTO responders (name, role, available, lat, lng, user_id)
+                        VALUES (:name, :role, :available, :lat, :lng, :userId)
                         RETURNING id
                         """)
                 .param("name", name)
@@ -80,8 +91,14 @@ abstract class AbstractPostgisTest {
                 .param("available", available)
                 .param("lat", lat)
                 .param("lng", LNG)
+                .param("userId", userId)
                 .query(Long.class)
                 .single();
+        jdbc.sql("INSERT INTO responder_capability (responder_id, capability_code) VALUES (:id, :code)")
+                .param("id", id)
+                .param("code", "LIFEGUARD".equals(role) ? "water_rescue" : "firefighting")
+                .update();
+        return id;
     }
 
     IncidentResponse report(IncidentType type, int peopleCount, double lat, double lng) {

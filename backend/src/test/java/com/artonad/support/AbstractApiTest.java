@@ -45,4 +45,18 @@ public abstract class AbstractApiTest {
                         """)
                 .param("u", username).param("r", role).query(Long.class).single();
     }
+    /** Linked RESPONDER account + responder row + one capability. Returns the responder id. */
+    protected long responderWithAccount(String name, String capabilityCode, double lat) {
+        long userId = account("acct-" + name, "RESPONDER");
+        String role = "water_rescue".equals(capabilityCode) ? "LIFEGUARD" : "FIREFIGHTER";
+        long id = jdbc.sql("""
+                        INSERT INTO responders (name, role, available, lat, lng, user_id)
+                        VALUES (:n, :r, TRUE, :lat, 91.971, :u) RETURNING id
+                        """)
+                .param("n", name).param("r", role).param("lat", lat).param("u", userId)
+                .query(Long.class).single();
+        jdbc.sql("INSERT INTO responder_capability (responder_id, capability_code) VALUES (:id, :c)")
+                .param("id", id).param("c", capabilityCode).update();
+        return id;
+    }
 }
