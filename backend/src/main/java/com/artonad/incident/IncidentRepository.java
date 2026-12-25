@@ -21,7 +21,7 @@ public class IncidentRepository {
     // LEFT JOIN, not JOIN: an incident with no zone / no resort must still be returned.
     private static final String SELECT_INCIDENT = """
             SELECT i.id, i.type, i.severity, i.people_count, i.note, i.lat, i.lng,
-                   i.status, i.created_at,
+                   i.status, i.created_at, i.resolved_at,
                    i.zone_id, z.name AS zone_name,
                    i.nearest_resort_id, r.name AS resort_name, i.nearest_resort_distance_m
             FROM incidents i
@@ -115,6 +115,7 @@ public class IncidentRepository {
     }
 
     private IncidentResponse mapRow(ResultSet rs, int rowNum) throws SQLException {
+        OffsetDateTime resolvedAt = rs.getObject("resolved_at", OffsetDateTime.class);   // null until RESOLVED
         Long zoneId = rs.getObject("zone_id", Long.class);
         ZoneRef zone = (zoneId == null) ? null : new ZoneRef(zoneId, rs.getString("zone_name"));
 
@@ -135,6 +136,7 @@ public class IncidentRepository {
                 zone,
                 resort,
                 List.of(), // Phase 5 fills this in
-                rs.getObject("created_at", OffsetDateTime.class).toInstant().truncatedTo(ChronoUnit.SECONDS));
+                rs.getObject("created_at", OffsetDateTime.class).toInstant().truncatedTo(ChronoUnit.SECONDS),
+                resolvedAt == null ? null : resolvedAt.toInstant().truncatedTo(ChronoUnit.SECONDS));
     }
 }

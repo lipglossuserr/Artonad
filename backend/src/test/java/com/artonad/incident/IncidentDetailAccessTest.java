@@ -165,10 +165,13 @@ class IncidentDetailAccessTest extends AbstractApiTest {
         long cancelled = responderWithAccount("det-cancel", "water_rescue", 21.4261);
         long incident = reportDrowning();
         long assignment = dispatchOk(incident, cancelled);
-        // Cancelling is Phase 6; reproduce its outcome in SQL.
-        jdbc.sql("UPDATE assignment SET status = 'CANCELLED', cancellation_reason = 'Reassigned' "
-                + "WHERE assignment_id = :id").param("id", assignment).update();
-        jdbc.sql("UPDATE incidents SET status = 'REPORTED' WHERE id = :id").param("id", incident).update();
+        assertThat(service.getForUser(incident, responder(cancelled)).id()).isEqualTo(incident);
+
+        mockMvc.perform(post("/api/v1/assignments/" + assignment + "/cancel")
+                        .header("Authorization", admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Reassigned\"}"))
+                .andExpect(status().isOk());
 
         assertThatThrownBy(() -> service.getForUser(incident, responder(cancelled)))
                 .isInstanceOf(IncidentAccessDeniedException.class);

@@ -156,6 +156,20 @@ public class AssignmentRepository {
                 .param("id", incidentId).update();
     }
 
+    /**
+     * Phase 6: staff cancel any ACTIVE assignment (PENDING, ACCEPTED, EN_ROUTE or ON_SCENE).
+     * Guarded on the active set, so a DECLINED, CANCELLED or COMPLETED row can never be touched.
+     * The reason is stored trimmed; chk_assignment_cancel_reason in V6 refuses a blank one.
+     */
+    public int cancel(long assignmentId, String reason) {
+        return jdbc.sql("""
+                        UPDATE assignment
+                        SET status = 'CANCELLED', cancellation_reason = :reason
+                        WHERE assignment_id = :id AND status IN %s
+                        """.formatted(AssignmentSql.ACTIVE))
+                .param("reason", reason).param("id", assignmentId).update();
+    }
+
     // ---------- reads ----------
 
     public Optional<AssignmentRow> findById(long id) {

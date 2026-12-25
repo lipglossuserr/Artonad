@@ -97,6 +97,14 @@ class AssignmentResponderApiTest extends AbstractApiTest {
         return progress(assignmentId, "{\"status\":\"" + target + "\"}", authorization);
     }
 
+    private void cancelByStaff(long assignmentId, String reason) throws Exception {
+        mockMvc.perform(post("/api/v1/assignments/" + assignmentId + "/cancel")
+                        .header("Authorization", admin())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"" + reason + "\"}"))
+                .andExpect(status().isOk());
+    }
+
     private String incidentStatus(long id) {
         return jdbc.sql("SELECT status FROM incidents WHERE id = :id").param("id", id).query(String.class).single();
     }
@@ -352,10 +360,11 @@ class AssignmentResponderApiTest extends AbstractApiTest {
                 .param("id", scene.incident()).query(Boolean.class).single();
         assertThat(stamped).isTrue();
 
-        // The reporter sees the resolution on their own incident.
+        // The reporter sees the resolution on their own incident, with its timestamp.
         mockMvc.perform(get("/api/v1/incidents/" + scene.incident()).header("Authorization", tourist()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("RESOLVED"));
+                .andExpect(jsonPath("$.status").value("RESOLVED"))
+                .andExpect(jsonPath("$.resolvedAt").isString());
 
         assertThat(auditActions(scene.incident())).containsExactly(
                 "ASSIGNMENT_CREATED", "ASSIGNMENT_ACCEPTED",
@@ -464,10 +473,7 @@ class AssignmentResponderApiTest extends AbstractApiTest {
     @Test
     void aCancelledAssignmentCannotBeAcceptedOrAdvanced() throws Exception {
         Scene scene = dispatchedScene("bad-cancelled");
-        // Cancelling is Phase 6; reproduce its outcome in SQL.
-        jdbc.sql("UPDATE assignment SET status = 'CANCELLED', cancellation_reason = 'Sent to another beach' "
-                + "WHERE assignment_id = :id").param("id", scene.assignment()).update();
-        jdbc.sql("UPDATE incidents SET status = 'REPORTED' WHERE id = :id").param("id", scene.incident()).update();
+        cancelByStaff(scene.assignment(), "Sent to another beach");
         List<Object> cancelled = snapshot(scene);
         String token = asResponder(scene.responder());
 
