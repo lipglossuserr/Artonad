@@ -33,38 +33,51 @@ public class SpatialRepository {
      * (with a valid or open-ended certification), on duty, inside the response rule's radius, and
      * not on an active assignment. Nearest first, ties broken by id. RESOLVED incidents get none.
      */
+    /**
+     * The eligibility rules, written ONCE: the FROM/WHERE part shared by the recommendation list
+     * and the dispatch recheck. Expects the aliases i (incident) and rule (its response rule).
+     */
+    private static final String ELIGIBLE_RESPONDERS = """
+            responders r
+            JOIN app_user u
+              ON u.user_id = r.user_id AND u.role = 'RESPONDER'
+            JOIN responder_capability c
+              ON c.responder_id = r.id
+             AND c.capability_code = CASE i.type WHEN 'DROWNING' THEN 'water_rescue'
+                                                 WHEN 'FIRE'     THEN 'firefighting' END
+             AND (c.valid_until IS NULL OR c.valid_until >= CURRENT_DATE)
+            WHERE r.available = TRUE
+              AND ST_DWithin(r.location, i.location, (rule.search_radius_km * 1000)::double precision)
+              AND NOT EXISTS (SELECT 1 FROM assignment a
+                              WHERE a.responder_id = r.id AND a.status IN %s)
+            """.formatted(AssignmentSql.ACTIVE);
+
+    /** The response rule of an incident: its own rule_id, or the active rule of its type for old rows. */
+    private static final String RULE_OF_INCIDENT = """
+            response_rule rule
+              ON rule.rule_id = COALESCE(i.rule_id,
+                   (SELECT x.rule_id FROM response_rule x WHERE x.incident_type = i.type AND x.is_active))
+            """;
+
     private static final String RECOMMENDATION_SQL = """
             SELECT i.id AS incident_id, i.type AS incident_type, rule.search_radius_km,
                    cand.id, cand.name, cand.role,
                    ROUND(cand.dist)::int AS distance_m, cand.codes
             FROM incidents i
-            JOIN response_rule rule
-              ON rule.rule_id = COALESCE(i.rule_id,
-                   (SELECT x.rule_id FROM response_rule x WHERE x.incident_type = i.type AND x.is_active))
+            JOIN %s
             CROSS JOIN LATERAL (
                 SELECT r.id, r.name, r.role,
                        ST_Distance(r.location, i.location) AS dist,
                        (SELECT array_agg(c2.capability_code ORDER BY c2.capability_code)
                           FROM responder_capability c2 WHERE c2.responder_id = r.id) AS codes
-                FROM responders r
-                JOIN app_user u
-                  ON u.user_id = r.user_id AND u.role = 'RESPONDER'
-                JOIN responder_capability c
-                  ON c.responder_id = r.id
-                 AND c.capability_code = CASE i.type WHEN 'DROWNING' THEN 'water_rescue'
-                                                     WHEN 'FIRE'     THEN 'firefighting' END
-                 AND (c.valid_until IS NULL OR c.valid_until >= CURRENT_DATE)
-                WHERE r.available = TRUE
-                  AND ST_DWithin(r.location, i.location, (rule.search_radius_km * 1000)::double precision)
-                  AND NOT EXISTS (SELECT 1 FROM assignment a
-                                  WHERE a.responder_id = r.id AND a.status IN %s)
+                FROM %s
                 ORDER BY dist, r.id
                 LIMIT :limit
             ) cand
             WHERE i.id IN (:ids)
               AND i.status <> 'RESOLVED'
             ORDER BY i.id, cand.dist, cand.id
-            """.formatted(AssignmentSql.ACTIVE);
+            """.formatted(RULE_OF_INCIDENT, ELIGIBLE_RESPONDERS);
 
     private final JdbcClient jdbc;
 
@@ -136,6 +149,24 @@ public class SpatialRepository {
                     row.capabilityCodes(), reason));
         }
         return result;
+    }
+    /** Dispatch recheck: the same rules as the recommendation list, for one named responder. */
+    public boolean isEligible(long incidentId, long responderId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                            SELECT 1
+                            FROM incidents i
+                            JOIN %s
+                            CROSS JOIN LATERAL (
+                                SELECT r.id FROM %s AND r.id = :responderId
+                            ) cand
+                            WHERE i.id = :incidentId
+                        )
+                        """.formatted(RULE_OF_INCIDENT, ELIGIBLE_RESPONDERS))
+                .param("incidentId", incidentId)
+                .param("responderId", responderId)
+                .query(Boolean.class)
+                .single();
     }
 
     private RecommendationRow mapRecommendation(ResultSet rs, int rowNum) throws SQLException {

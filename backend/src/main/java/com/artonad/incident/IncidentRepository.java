@@ -95,6 +95,25 @@ public class IncidentRepository {
     }
 
 
+    /**
+     * True when this user is the responder of an assignment on the incident that they may still see:
+     * everything except DECLINED and CANCELLED (a responder who lost the incident loses its details too).
+     */
+    public boolean isAssignedTo(long incidentId, long userId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1
+                                       FROM assignment a
+                                       JOIN responders r ON r.id = a.responder_id
+                                       WHERE a.incident_id = :incidentId
+                                         AND r.user_id = :userId
+                                         AND a.status NOT IN ('DECLINED', 'CANCELLED'))
+                        """)
+                .param("incidentId", incidentId)
+                .param("userId", userId)
+                .query(Boolean.class)
+                .single();
+    }
+
     private IncidentResponse mapRow(ResultSet rs, int rowNum) throws SQLException {
         Long zoneId = rs.getObject("zone_id", Long.class);
         ZoneRef zone = (zoneId == null) ? null : new ZoneRef(zoneId, rs.getString("zone_name"));
