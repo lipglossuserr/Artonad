@@ -429,6 +429,87 @@ paths:
       x-roles: *id002
       x-owner: Dev2
       x-implementation-status: locally verified Dev2 interface; collective integration pending
+  /devices:
+    post:
+      tags:
+      - Notifications
+      summary: Register or refresh a push notification device token
+      description: Optional push target. In-app polling remains the required
+        delivery channel. Saving a token that already exists reassigns it to the
+        signed-in user and refreshes its timestamp.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - token
+              - platform
+              properties:
+                token:
+                  type: string
+                  minLength: 1
+                  maxLength: 4096
+                platform:
+                  type: string
+                  enum:
+                  - ANDROID
+            example:
+              token: fcm-device-token
+              platform: ANDROID
+      responses:
+        '200':
+          description: Device saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - id
+                properties:
+                  id:
+                    type: integer
+                    format: int64
+              example:
+                id: 7
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: *id002
+      x-owner: Dev2
+      x-implementation-status: implemented and tested; push delivery itself is not built
+  /devices/{id}:
+    delete:
+      tags:
+      - Notifications
+      summary: Remove an owned device token
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Device removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-roles: *id002
+      x-owner: Dev2
+      x-implementation-status: implemented and tested; a device that is not yours returns 404
   /incidents/{id}/timeline:
     get:
       tags:
