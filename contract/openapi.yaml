@@ -1891,9 +1891,13 @@ components:
         status: EN_ROUTE
     CancelAssignmentRequest:
       type: object
+      required:
+      - reason
       properties:
         reason:
           type: string
+          minLength: 1
+          maxLength: 500
       description: Nonblank reason and explicit UI confirmation required after acceptance.
       example:
         reason: Backup required
@@ -1901,12 +1905,15 @@ components:
       type: object
       required:
       - responderId
+      - reason
       properties:
         responderId:
           type: integer
           format: int64
         reason:
           type: string
+          minLength: 1
+          maxLength: 500
       description: Nonblank reason and explicit UI confirmation required after acceptance.
       example:
         responderId: 8
