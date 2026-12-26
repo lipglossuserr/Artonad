@@ -19,7 +19,8 @@ public record IncidentResponse(
         ZoneRef zone,                              // may be null
         ResortRef nearestResort,                   // may be null
         List<ResponderRef> recommendedResponders,  // may be empty, never null
-        Instant createdAt) {
+        Instant createdAt,
+        Instant resolvedAt) {                      // null until the incident is RESOLVED
 
     public record ZoneRef(long id, String name) {}
 
@@ -31,6 +32,6 @@ public record IncidentResponse(
     /** Records are immutable, so "changing" a field means making a copy. Used in Phase 5. */
     public IncidentResponse withRecommendedResponders(List<ResponderRef> responders) {
         return new IncidentResponse(id, type, severity, peopleCount, note, location,
-                status, zone, nearestResort, responders, createdAt);
+                status, zone, nearestResort, responders, createdAt, resolvedAt);
     }
 }

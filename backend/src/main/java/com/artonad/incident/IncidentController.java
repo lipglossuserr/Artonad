@@ -41,8 +41,7 @@ public class IncidentController {
 
     @GetMapping("/{id}")
     public IncidentResponse get(@PathVariable long id, Authentication authentication) {
-        CurrentUser user = CurrentUser.from(authentication);
-        return service.getForUser(id, user.userId(), user.isStaff());
+        return service.getForUser(id, CurrentUser.from(authentication));
     }
 
     @GetMapping("/{id}/recommendations")

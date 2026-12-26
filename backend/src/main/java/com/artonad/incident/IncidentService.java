@@ -54,14 +54,22 @@ public class IncidentService {
                 .getOrDefault(id, List.of());
         return incident.withRecommendedResponders(recommended);
     }
-    /** Admins may read any incident; a tourist only their own (the contract allows a 403 here). */
+    /**
+     * Staff read any incident; the reporter reads their own; a responder reads an incident they are
+     * assigned to (pending, in progress or completed, but not one they declined or lost to a cancellation).
+     * Everyone else gets a 403.
+     */
     @Transactional(readOnly = true)
-    public IncidentResponse getForUser(long id, long userId, boolean admin) {
+    public IncidentResponse getForUser(long id, CurrentUser caller) {
         IncidentResponse incident = getById(id);   // a missing id is always a 404, never a 403
-        if (!admin && !repository.isReportedBy(id, userId)) {
-            throw new IncidentAccessDeniedException();
+        if (caller.isStaff() || repository.isReportedBy(id, caller.userId())) {
+            return incident;
         }
-        return incident;
+        if (caller.isResponder() && repository.isAssignedTo(id, caller.userId())) {
+            // A responder works the incident; they do not need the dispatch list of their colleagues.
+            return incident.withRecommendedResponders(List.of());
+        }
+        throw new IncidentAccessDeniedException();
     }
     /** Staff-only: the same eligibility query that fills the incident detail. */
     @Transactional(readOnly = true)
